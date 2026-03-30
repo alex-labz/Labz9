@@ -1,8 +1,10 @@
-# Workspace
+# Labz8 KOL Marketing Platform
 
 ## Overview
 
-pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
+Full-stack KOL (Key Opinion Leader) marketing platform built as a pnpm workspace monorepo using TypeScript. Manages KOLs, campaigns, applications, chats, analytics, and offer coordination.
+
+**Admin path**: `/dhbesjxbx` (hidden admin dashboard)
 
 ## Stack
 
@@ -10,87 +12,104 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **Node.js version**: 24
 - **Package manager**: pnpm
 - **TypeScript version**: 5.9
+- **Frontend**: React + Vite + Wouter + TanStack Query + Framer Motion
 - **API framework**: Express 5
 - **Database**: PostgreSQL + Drizzle ORM
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
-- **API codegen**: Orval (from OpenAPI spec)
-- **Build**: esbuild (CJS bundle)
+- **Theme**: Fira Code monospace, dark console-style green/black
+- **Auth**: Session-based (SESSION_SECRET env var)
 
 ## Structure
 
 ```text
-artifacts-monorepo/
-├── artifacts/              # Deployable applications
-│   └── api-server/         # Express API server
-├── lib/                    # Shared libraries
-│   ├── api-spec/           # OpenAPI spec + Orval codegen config
-│   ├── api-client-react/   # Generated React Query hooks
-│   ├── api-zod/            # Generated Zod schemas from OpenAPI
+workspace/
+├── artifacts/
+│   ├── api-server/         # Express 5 API (port from PORT env, default 8080)
+│   └── web-app/            # React + Vite frontend (port from PORT env)
+├── lib/
+│   ├── api-client-react/   # React Query hooks (manually maintained, not generated)
+│   │   └── src/
+│   │       ├── generated/api.ts          # Core CRUD hooks (kols, campaigns, cases, sections, tags, users, posts)
+│   │       ├── generated/api.schemas.ts  # TypeScript interfaces
+│   │       ├── custom-fetch.ts           # Fetch wrapper with base URL + auth headers
+│   │       ├── chat.ts                   # Offer chat hooks
+│   │       ├── analytics.ts              # Session analytics hooks
+│   │       ├── campaign_chats.ts         # Campaign chat hooks
+│   │       ├── project_requests.ts       # Project request + offer settings hooks
+│   │       └── submissions.ts            # Campaign submission hooks
+│   ├── api-zod/            # Zod schemas (legacy, may be unused)
 │   └── db/                 # Drizzle ORM schema + DB connection
-├── scripts/                # Utility scripts (single workspace package)
-│   └── src/                # Individual .ts scripts, run via `pnpm --filter @workspace/scripts run <script>`
-├── pnpm-workspace.yaml     # pnpm workspace (artifacts/*, lib/*, lib/integrations/*, scripts)
-├── tsconfig.base.json      # Shared TS options (composite, bundler resolution, es2022)
-├── tsconfig.json           # Root TS project references
-└── package.json            # Root package with hoisted devDeps
+│       └── src/schema/
+│           ├── users.ts                  # Users (ipAddress, lastSeen, chatStatus, links)
+│           ├── kols.ts                   # KOLs
+│           ├── campaigns.ts              # Campaigns + campaign_submissions
+│           ├── applications.ts           # KOL applications
+│           ├── cases.ts                  # Case studies
+│           ├── posts.ts                  # News posts
+│           ├── project_requests.ts       # Project requests (offer settings fields)
+│           ├── sections.ts               # Content sections
+│           ├── tags.ts                   # Tags
+│           ├── chat.ts                   # Offer chat messages (with @mentions)
+│           ├── user_sessions.ts          # IP/analytics session tracking
+│           └── campaign_chats.ts         # Campaign-specific chats
+├── tsconfig.base.json      # Shared TS options
+└── pnpm-workspace.yaml     # Workspace config
 ```
 
-## TypeScript & Composite Projects
+## Key Features
 
-Every package extends `tsconfig.base.json` which sets `composite: true`. The root `tsconfig.json` lists all packages as project references. This means:
+- **KOL management**: CRUD for KOL profiles with follower counts, niches, social links
+- **Campaign system**: Campaigns with custom form fields, tag associations, statuses
+- **Applications**: KOL applications with multi-stage approval workflow
+- **Offer chats**: Real-time chat between users and admins on project requests, @mention support
+- **Campaign chats**: Auto-created chat when KOL application approved, with status management
+- **Analytics**: IP tracking, session analytics, platform stats for admin dashboard
+- **User profiles**: Bio, links (JSON), EVM wallet, chat status (VIP/Partner/Team/etc.)
+- **Offer settings**: Budget, deadline, conditions on project requests
+- **Admin dashboard**: Full CRUD + analytics + chat management at hidden route
 
-- **Always typecheck from the root** — run `pnpm run typecheck` (which runs `tsc --build --emitDeclarationOnly`). This builds the full dependency graph so that cross-package imports resolve correctly. Running `tsc` inside a single package will fail if its dependencies haven't been built yet.
-- **`emitDeclarationOnly`** — we only emit `.d.ts` files during typecheck; actual JS bundling is handled by esbuild/tsx/vite...etc, not `tsc`.
-- **Project references** — when package A depends on package B, A's `tsconfig.json` must list B in its `references` array. `tsc --build` uses this to determine build order and skip up-to-date packages.
+## API Routes
 
-## Root Scripts
+All routes prefixed with `/api`:
 
-- `pnpm run build` — runs `typecheck` first, then recursively runs `build` in all packages that define it
-- `pnpm run typecheck` — runs `tsc --build --emitDeclarationOnly` using project references
+- `GET/POST /api/healthz` — health check
+- `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`
+- `GET/POST /api/kols`, `PUT/DELETE /api/kols/:id`
+- `GET/POST /api/campaigns`, `PUT/DELETE /api/campaigns/:id`
+- `GET/POST /api/campaigns/:id/submissions`, `PUT /api/submissions/:id/status`
+- `GET/POST /api/cases`, `PUT/DELETE /api/cases/:id`
+- `GET/POST /api/applications`, `PATCH /api/applications/:id/status`
+- `GET/POST /api/sections`, `PUT/DELETE /api/sections/:id`
+- `GET/POST /api/tags`, `PUT/DELETE /api/tags/:id`
+- `GET/PATCH /api/users/:id`, `PATCH /api/users/:id/rank`, `PATCH /api/users/:id/chat-status`
+- `GET/POST /api/posts`, `DELETE /api/posts/:id`
+- `GET/POST /api/project-requests`, `PATCH /api/project-requests/:id/status`
+- `PATCH /api/project-requests/:id/offer-settings`
+- `GET/POST /api/chat/:requestId`, `PATCH /api/chat/:requestId/read`
+- `GET/POST /api/campaign-chats`, `PATCH /api/campaign-chats/:id/status`
+- `GET/POST /api/campaign-chats/:id/messages`
+- `GET /api/analytics/admin`, `POST /api/analytics/session/*`
+- `POST /api/upload` — file upload (multer)
 
-## Packages
+## Development
 
-### `artifacts/api-server` (`@workspace/api-server`)
+```bash
+# Push DB schema
+pnpm --filter @workspace/db run push-force
 
-Express 5 API server. Routes live in `src/routes/` and use `@workspace/api-zod` for request and response validation and `@workspace/db` for persistence.
+# Build DB types (required before api-server typecheck)
+cd lib/db && npx tsc -p tsconfig.json
 
-- Entry: `src/index.ts` — reads `PORT`, starts Express
-- App setup: `src/app.ts` — mounts CORS, JSON/urlencoded parsing, routes at `/api`
-- Routes: `src/routes/index.ts` mounts sub-routers; `src/routes/health.ts` exposes `GET /health` (full path: `/api/health`)
-- Depends on: `@workspace/db`, `@workspace/api-zod`
-- `pnpm --filter @workspace/api-server run dev` — run the dev server
-- `pnpm --filter @workspace/api-server run build` — production esbuild bundle (`dist/index.cjs`)
-- Build bundles an allowlist of deps (express, cors, pg, drizzle-orm, zod, etc.) and externalizes the rest
+# Typecheck api-server
+pnpm --filter @workspace/api-server run typecheck
 
-### `lib/db` (`@workspace/db`)
+# Start services (via workflows)
+# API server: artifacts/api-server: API Server
+# Web app: artifacts/web-app: web
+```
 
-Database layer using Drizzle ORM with PostgreSQL. Exports a Drizzle client instance and schema models.
+## TypeScript Notes
 
-- `src/index.ts` — creates a `Pool` + Drizzle instance, exports schema
-- `src/schema/index.ts` — barrel re-export of all models
-- `src/schema/<modelname>.ts` — table definitions with `drizzle-zod` insert schemas (no models definitions exist right now)
-- `drizzle.config.ts` — Drizzle Kit config (requires `DATABASE_URL`, automatically provided by Replit)
-- Exports: `.` (pool, db, schema), `./schema` (schema only)
-
-Production migrations are handled by Replit when publishing. In development, we just use `pnpm --filter @workspace/db run push`, and we fallback to `pnpm --filter @workspace/db run push-force`.
-
-### `lib/api-spec` (`@workspace/api-spec`)
-
-Owns the OpenAPI 3.1 spec (`openapi.yaml`) and the Orval config (`orval.config.ts`). Running codegen produces output into two sibling packages:
-
-1. `lib/api-client-react/src/generated/` — React Query hooks + fetch client
-2. `lib/api-zod/src/generated/` — Zod schemas
-
-Run codegen: `pnpm --filter @workspace/api-spec run codegen`
-
-### `lib/api-zod` (`@workspace/api-zod`)
-
-Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used by `api-server` for response validation.
-
-### `lib/api-client-react` (`@workspace/api-client-react`)
-
-Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
-
-### `scripts` (`@workspace/scripts`)
-
-Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
+- `lib/db` must be built (`tsc -p tsconfig.json`) before api-server typecheck since it uses project references
+- DB exports `.d.ts` only (no JS emit needed for runtime — esbuild handles bundling)
+- All api-client-react hooks are manually maintained (not orval-generated) due to custom endpoint designs
